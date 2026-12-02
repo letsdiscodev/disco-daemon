@@ -47,6 +47,9 @@ async def _main() -> None:
     host_home = os.environ.get("HOST_HOME")
     image = os.environ.get("DISCO_IMAGE")
     cloudflare_tunnel_token = os.environ.get("CLOUDFLARE_TUNNEL_TOKEN")
+    caddy_dns_provider = os.environ.get("DISCO_CADDY_DNS_PROVIDER")
+    caddy_dns_token = os.environ.get("DISCO_CADDY_DNS_TOKEN")
+    caddy_image = os.environ.get("DISCO_CADDY_IMAGE", f"caddy:{config.CADDY_VERSION}")
     assert disco_host is not None
     assert disco_advertise_addr is not None
     assert host_home is not None
@@ -98,11 +101,18 @@ async def _main() -> None:
         print("Created API key:", api_key.id)
     print("Setting up Caddy web server")
     await write_caddy_init_config(
-        disco_host, tunnel=cloudflare_tunnel_token is not None
+        disco_host,
+        tunnel=cloudflare_tunnel_token is not None,
+        dns_provider=caddy_dns_provider,
     )
     if cloudflare_tunnel_token is not None:
         await docker.create_network("disco-cloudflare-tunnel")
-    await start_caddy(host_home, tunnel=cloudflare_tunnel_token is not None)
+    await start_caddy(
+        host_home,
+        tunnel=cloudflare_tunnel_token is not None,
+        caddy_image=caddy_image,
+        dns_token=caddy_dns_token,
+    )
     print("Setting up Disco")
     await start_disco_daemon(host_home, image)
     if cloudflare_tunnel_token is not None:
@@ -211,8 +221,16 @@ async def create_caddy_socket_dir(host_home: str) -> None:
     await asyncio.get_event_loop().run_in_executor(None, makedirs)
 
 
-async def start_caddy(host_home: str, tunnel: bool) -> None:
+async def start_caddy(
+    host_home: str,
+    tunnel: bool,
+    caddy_image: str | None = None,
+    dns_token: str | None = None,
+) -> None:
     more_args = []
+    if dns_token is not None:
+        # token for caddy's DNS-01 challenge, read via {env.DISCO_CADDY_DNS_TOKEN} in the config
+        more_args += ["--env", f"DISCO_CADDY_DNS_TOKEN={dns_token}"]
     if tunnel:
         more_args += [
             "--network",
@@ -255,7 +273,7 @@ async def start_caddy(host_home: str, tunnel: bool) -> None:
             "--log-opt",
             "max-file=5",
             *more_args,
-            f"caddy:{config.CADDY_VERSION}",
+            caddy_image or f"caddy:{config.CADDY_VERSION}",
             "caddy",
             "run",
             "--resume",
