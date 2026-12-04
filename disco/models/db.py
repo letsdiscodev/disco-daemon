@@ -6,13 +6,10 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from disco import config
-from disco.utils.dqlite import resolve_node_name
 
 log = logging.getLogger(__name__)
 
 _SQLITE_CONNECT_ARGS = {"check_same_thread": False}
-_DQLITE_WRITE_ARGS = {"session_mode": "immediate"}
-_DQLITE_READ_ARGS = {"session_mode": "read_only"}
 
 _engine: AsyncEngine | None = None
 _read_engine: AsyncEngine | None = None
@@ -34,12 +31,20 @@ def _sqlite_begin_immediate(conn):
     conn.exec_driver_sql("BEGIN IMMEDIATE")
 
 
+def _connect_args(read_only: bool) -> dict:
+    if config.is_ha():
+        from disco.ee import dqlite
+
+        return dqlite.READ_CONNECT_ARGS if read_only else dqlite.WRITE_CONNECT_ARGS
+    return _SQLITE_CONNECT_ARGS
+
+
 def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         _engine = create_async_engine(
             config.get_database_url(),
-            connect_args=_DQLITE_WRITE_ARGS if config.is_ha() else _SQLITE_CONNECT_ARGS,
+            connect_args=_connect_args(read_only=False),
         )
         if not config.is_ha():
             # Don't rely on SQLite to start the transaction on an
@@ -55,7 +60,7 @@ def get_read_engine() -> AsyncEngine:
     if _read_engine is None:
         _read_engine = create_async_engine(
             config.get_database_url(),
-            connect_args=_DQLITE_READ_ARGS if config.is_ha() else _SQLITE_CONNECT_ARGS,
+            connect_args=_connect_args(read_only=True),
         )
         if not config.is_ha():
             event.listen(_read_engine.sync_engine, "connect", _enforce_query_only)
@@ -82,7 +87,9 @@ def get_read_session_factory() -> async_sessionmaker:
 
 async def build_engines() -> None:
     if config.is_ha():
-        await resolve_node_name()
+        from disco.ee import dqlite
+
+        await dqlite.resolve_node_name()
     get_engine()
     get_read_engine()
 

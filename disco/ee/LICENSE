@@ -1,0 +1,69 @@
+The Disco Enterprise Edition License (the "EE License")
+
+Copyright (c) 2026 Antoine Leclair and Greg Sadetsky ("the Licensor")
+
+This license applies to the software and associated documentation files in
+the directory that contains this file (the "Software").
+
+1. Use in production requires a subscription
+
+You may use the Software in production only if you (and any entity that you
+represent) have agreed to, and are in compliance with, a subscription or
+license agreement with the Licensor that covers the Software and the number
+of servers you use it on (a "Subscription"), and hold a valid license key
+issued by the Licensor under it.
+
+2. Development and testing
+
+Without a Subscription, you may copy and modify the Software for the sole
+purpose of developing and testing it, provided that the modified Software is
+not used in production. You may not use the Software to host services for
+third parties or for your own business operations without a Subscription.
+
+3. Restrictions
+
+You may not:
+
+  (a) remove, disable or circumvent the license key functionality of the
+      Software, or modify the Software so that features protected by a
+      license key can be used without one;
+  (b) publish, distribute, sublicense or sell the Software, or a modified
+      version of it, except as part of a copy of this repository that keeps
+      this license in place;
+  (c) remove or alter any licensing, copyright or other notice of the
+      Licensor in the Software.
+
+4. Modifications
+
+You agree that the Licensor and its successors and assigns retain all right,
+title and interest in and to all modifications and patches of the Software
+that you create or contribute, and that such modifications may only be used,
+copied, modified, displayed, distributed or otherwise exploited with a valid
+Subscription for the correct number of servers.
+
+5. No other rights
+
+This license grants no rights other than those stated above. The Licensor
+reserves all rights not expressly granted. This license is not a license to
+use the Licensor's trademarks.
+
+6. Termination
+
+Your rights under this license end automatically if you do not comply with
+it, or when your Subscription ends for the part of the Software that it
+covered.
+
+7. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+8. Third party components
+
+Third party components incorporated in the Software are licensed under the
+original license provided by the owner of the applicable component.

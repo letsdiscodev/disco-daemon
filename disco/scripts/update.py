@@ -110,9 +110,7 @@ async def _main() -> None:
 
 def _rerun_command(image: str) -> str:
     """The command the daemon ran (see disco.utils.meta.update_disco)."""
-    from disco.utils.dqlite import DQLITE_OVERLAY_NETWORK
-
-    network = f" --network {DQLITE_OVERLAY_NETWORK}" if config.is_ha() else ""
+    network = "".join(f" {arg}" for arg in config.ha_network_args())
     return (
         f"docker run --rm{network} --env DISCO_IMAGE={image} "
         "--mount source=disco-data,target=/disco/data "

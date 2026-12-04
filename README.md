@@ -80,4 +80,6 @@ We welcome bug reports, feature requests, and pull requests. Please check out th
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE), except for the
+enterprise features in [`disco/ee`](disco/ee), which have their own
+[license](disco/ee/LICENSE) and need a license key to be used in production.

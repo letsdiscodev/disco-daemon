@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 import os
-import socket
 import sqlite3
 import sys
 
@@ -18,15 +17,15 @@ from disco.models.meta import base_metadata
 from disco.utils import docker, keyvalues
 from disco.utils.apikeys import create_api_key
 from disco.utils.caddy import write_caddy_init_config
-from disco.utils.dqlite import DQLITE_OVERLAY_NETWORK, bootstrap_first_node
 from disco.utils.encryption import generate_key
-from disco.utils.randomname import generate_random_name
 from disco.utils.subprocess import check_call, check_call_streaming
 
 log = logging.getLogger(__name__)
 
-INIT_OPTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
+# name: (default, allowed values, or None when any value is allowed)
+INIT_OPTIONS: dict[str, tuple[str, tuple[str, ...] | None]] = {
     "ha": ("false", ("false", "true")),
+    "license": ("", None),
 }
 
 
@@ -52,6 +51,8 @@ async def _main() -> None:
     assert host_home is not None
     assert image is not None
     ha = options["ha"] == "true"
+    if ha:
+        check_ha_license(options["license"])
     await create_caddy_socket_dir(host_home)
     await create_projects_dir(host_home)
     await create_static_site_dir(host_home)
@@ -64,14 +65,9 @@ async def _main() -> None:
     await docker.create_network("disco-logging")
     await docker_swarm_create_disco_encryption_key()
     if ha:
-        node_name = await generate_random_name()
-        await label_swarm_node(node_id, f"disco-name={node_name}")
-        await docker.create_network(DQLITE_OVERLAY_NETWORK)
-        await docker.add_network_to_container(
-            socket.gethostname(), DQLITE_OVERLAY_NETWORK
-        )
-        print("Starting dqlite")
-        await bootstrap_first_node(node_name)
+        from disco.ee import ha as ee_ha
+
+        await ee_ha.start_first_node(node_id)
     await create_database(ha)
     print("Setting initial state in internal database")
     async with Session.begin() as dbsession:
@@ -88,6 +84,10 @@ async def _main() -> None:
         )
         await keyvalues.set_value(dbsession=dbsession, key="HOST_HOME", value=host_home)
         await keyvalues.set_value(dbsession=dbsession, key="REGISTRY", value=None)
+        if ha:
+            await keyvalues.set_value(
+                dbsession=dbsession, key="LICENSE_KEY", value=options["license"]
+            )
         if cloudflare_tunnel_token is not None:
             await keyvalues.set_value(
                 dbsession=dbsession,
@@ -110,6 +110,20 @@ async def _main() -> None:
         await setup_cloudflare_tunnel(cloudflare_tunnel_token)
 
 
+def check_ha_license(license_key: str) -> None:
+    try:
+        from disco.ee.license import InvalidLicense, require_license
+    except ImportError:
+        print("High availability is not part of this build of Disco", file=sys.stderr)
+        sys.exit(2)
+    try:
+        license = require_license(license_key, "ha")
+    except InvalidLicense as e:
+        print(f"High availability needs a license: {e}", file=sys.stderr)
+        sys.exit(2)
+    print(f"Licensed to {license.customer}")
+
+
 def parse_init_options(raw: str | None) -> dict[str, str]:
     options = {name: default for name, (default, _) in INIT_OPTIONS.items()}
     if raw is None:
@@ -120,7 +134,7 @@ def parse_init_options(raw: str | None) -> dict[str, str]:
             print(f"Unknown option: {name}", file=sys.stderr)
             sys.exit(2)
         _, allowed = INIT_OPTIONS[name]
-        if value not in allowed:
+        if allowed is not None and value not in allowed:
             print(
                 f"Invalid value for option {name}: {value} "
                 f"(expected one of: {', '.join(allowed)})",
@@ -335,7 +349,7 @@ async def start_disco_daemon(host_home: str, image: str) -> None:
             "disco-main",
             "--network",
             "disco-logging",
-            *(["--network", DQLITE_OVERLAY_NETWORK] if config.is_ha() else []),
+            *config.ha_network_args(),
             "--container-label",
             "disco.log.core=true",
             "--mount",

@@ -89,6 +89,14 @@ app.include_router(syslog.router)
 app.include_router(tunnels.router)
 app.include_router(volumes.router)
 
+try:
+    from disco.ee import endpoints as ee_endpoints
+except ImportError:
+    # the enterprise folder is not part of this build
+    pass
+else:
+    app.include_router(ee_endpoints.router)
+
 
 @app.get("/")
 def root_get():

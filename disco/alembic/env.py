@@ -1,15 +1,13 @@
 import logging
 
 from alembic import context
-from alembic.ddl.sqlite import SQLiteImpl
 from sqlalchemy import create_engine
 
-from disco.config import get_database_url
+from disco.config import get_database_url, is_ha
 from disco.models.meta import Base, DateTimeTzAware
 
-
-class DqliteImpl(SQLiteImpl):
-    __dialect__ = "dqlite"
+if is_ha():
+    import disco.ee.alembic  # noqa: F401
 
 
 config = context.config

@@ -41,20 +41,14 @@ class DiscoCron(Cron):
 
 
 async def cron_minute() -> None:
-    from disco.utils.dqlite import create_missing_dqlite_services, ensure_dqlite_roles
-    from disco.utils.nodes import name_unnamed_nodes
     from disco.utils.tunnels import stop_expired_tunnels
 
     log.info("Disco minute cron")
     await stop_expired_tunnels()
     if config.is_ha():
-        nodes = await name_unnamed_nodes()
-        node_names = []
-        for node in nodes:
-            if node.state == "ready" and node.availability == "active":
-                node_names.append(node.labels["disco-name"])
-        await create_missing_dqlite_services(node_names)
-        await ensure_dqlite_roles()
+        from disco.ee import ha
+
+        await ha.cron_minute()
 
 
 async def cron_hour() -> None:

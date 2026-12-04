@@ -15,9 +15,18 @@ def is_ha() -> bool:
     return not os.path.exists(SQLITE_PATH)
 
 
+def ha_network_args() -> list[str]:
+    """Arguments giving a container of the daemon image access to the database."""
+    if not is_ha():
+        return []
+    from disco.ee import ha
+
+    return ha.daemon_network_args()
+
+
 def get_database_url() -> str:
     if is_ha():
-        from disco.utils.dqlite import get_local_dqlite_address
+        from disco.ee import dqlite
 
-        return f"dqlite+aio://{get_local_dqlite_address()}/disco"
+        return dqlite.database_url()
     return SQLALCHEMY_DATABASE_URL

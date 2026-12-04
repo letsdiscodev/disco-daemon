@@ -15,6 +15,8 @@ DQLITE_IMAGE_TAG = "0.2.0"
 DQLITE_PORT = 9001
 DQLITE_API_PORT = 10001
 DQLITE_OVERLAY_NETWORK = "disco-dqlite"
+WRITE_CONNECT_ARGS = {"session_mode": "immediate"}
+READ_CONNECT_ARGS = {"session_mode": "read_only"}
 
 _join_lock = asyncio.Lock()
 
@@ -155,6 +157,10 @@ def current_node_name() -> str:
 
 def get_local_dqlite_address() -> str:
     return dqlite_bind_address(current_node_name())
+
+
+def database_url() -> str:
+    return f"dqlite+aio://{get_local_dqlite_address()}/disco"
 
 
 def _cluster_client() -> ClusterClient:
