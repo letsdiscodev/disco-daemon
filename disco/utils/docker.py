@@ -1242,6 +1242,72 @@ async def copy_files_from_image(image: str, src: str, dst: str) -> None:
     await remove_container(container_name)
 
 
+async def run_on_all_nodes(
+    name: str, image: str, script: str, timeout: int = 600
+) -> None:
+    """Run a shell script once on every node, the node's filesystem in /host."""
+    log.info("Running %s on all nodes", name)
+    if await service_exists(name):
+        await rm_service(name)
+    try:
+        await check_call(
+            [
+                "docker",
+                "service",
+                "create",
+                "--detach",
+                "--name",
+                name,
+                "--mode",
+                "global-job",
+                "--restart-condition",
+                "none",
+                "--with-registry-auth",
+                "--mount",
+                "type=bind,source=/,target=/host",
+                image,
+                "sh",
+                "-c",
+                script,
+            ]
+        )
+        await _wait_for_job(name, timeout)
+    finally:
+        if await service_exists(name):
+            await rm_service(name)
+
+
+async def _wait_for_job(name: str, timeout: int) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        stdout, _, _ = await check_call(
+            [
+                "docker",
+                "service",
+                "ps",
+                "--no-trunc",
+                "--format",
+                "{{.Node}}|{{.CurrentState}}|{{.Error}}",
+                name,
+            ]
+        )
+        tasks = [
+            (line.split("|", 2) + ["", ""])[:3]
+            for line in stdout
+            if len(line.strip()) > 0
+        ]
+        for node, state, error in tasks:
+            if state.startswith(("Failed", "Rejected")):
+                raise Exception(f"{name} failed on node {node}: {error}")
+        if len(tasks) > 0 and all(
+            state.startswith("Complete") for _, state, _ in tasks
+        ):
+            return
+        if asyncio.get_running_loop().time() > deadline:
+            raise Exception(f"{name} did not complete on all nodes after {timeout}s")
+        await asyncio.sleep(1)
+
+
 async def ls_images_swarm() -> list[tuple[str, str]]:
     log.info("Listing Docker images in all nodes of Docker Swarm")
     LS_SERVICE_NAME = "disco-ls-images"

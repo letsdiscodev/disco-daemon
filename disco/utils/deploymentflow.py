@@ -17,7 +17,15 @@ from disco.models import (
     ProjectDomain,
 )
 from disco.models.db import ReadSession, Session
-from disco.utils import caddy, commandoutputs, docker, github, keyvalues, pendingfiles
+from disco.utils import (
+    caddy,
+    commandoutputs,
+    docker,
+    github,
+    keyvalues,
+    pendingfiles,
+    staticsites,
+)
 from disco.utils.deployments import (
     DEPLOYMENT_STATUS,
     get_deployment_by_id,
@@ -39,6 +47,7 @@ from disco.utils.filesystem import (
     read_disco_file,
     remove_old_static_site_deployments,
     static_site_deployment_path,
+    static_site_src_public_path,
 )
 from disco.utils.projects import (
     get_project_by_id,
@@ -304,9 +313,16 @@ async def process_deployment(deployment_id: str) -> None:
             if prev_deployment_number is not None:
                 await pendingfiles.remove(project_name, prev_deployment_number)
             try:
-                await remove_old_static_site_deployments(
-                    project_name, deployment.number
-                )
+                if deployment.docker_registry is not None:
+                    await staticsites.remove_old_deployments_on_all_nodes(
+                        host_home=await keyvalues.get_value_str(dbsession, "HOST_HOME"),
+                        project_name=project_name,
+                        live_deployment_number=deployment.number,
+                    )
+                else:
+                    await remove_old_static_site_deployments(
+                        project_name, deployment.number
+                    )
             except Exception:
                 log.exception("Failed to remove old static site deployments")
         else:
@@ -1061,10 +1077,53 @@ async def prepare_static_site(
         and new_deployment_info.disco_file.services["web"].type == ServiceType.static
     )
     assert new_deployment_info.disco_file.services["web"].public_path is not None
+    public_path = new_deployment_info.disco_file.services["web"].public_path
+    if new_deployment_info.registry is not None:
+        await prepare_static_site_on_all_nodes(
+            new_deployment_info=new_deployment_info,
+            log_output=log_output,
+            dockerfile_str=staticsites.dockerfile(src="."),
+            context=static_site_src_public_path(
+                new_deployment_info.project_name, public_path
+            ),
+        )
+        return
     await log_output("Copying static files\n")
     await copy_static_site_src_to_deployment_folder(
         project_name=new_deployment_info.project_name,
-        public_path=new_deployment_info.disco_file.services["web"].public_path,
+        public_path=public_path,
+        deployment_number=new_deployment_info.number,
+    )
+
+
+async def prepare_static_site_on_all_nodes(
+    new_deployment_info: DeploymentInfo,
+    log_output: Callable[[str], Awaitable[None]],
+    dockerfile_str: str,
+    context: str,
+) -> None:
+    image = docker.internal_image_name(
+        registry=new_deployment_info.registry,
+        project_name=new_deployment_info.project_name,
+        deployment_number=new_deployment_info.number,
+        image_name=staticsites.IMAGE_NAME,
+    )
+    await log_output("Building image of static files\n")
+    await docker.build_image(
+        image=image,
+        project_name=new_deployment_info.project_name,
+        dockerfile_str=dockerfile_str,
+        context=context,
+        env_variables=[],
+        stdout=log_output,
+        stderr=log_output,
+    )
+    await push_images([image], log_output)
+    await log_output("Copying static files to all nodes\n")
+    await staticsites.extract_on_all_nodes(
+        image=image,
+        host_home=new_deployment_info.host_home,
+        project_name=new_deployment_info.project_name,
         deployment_number=new_deployment_info.number,
     )
 
@@ -1086,6 +1145,18 @@ async def prepare_generator_site(
         project_name=new_deployment_info.project_name,
         deployment_number=new_deployment_info.number,
     )
+    src = new_deployment_info.disco_file.services["web"].public_path
+    if not src.startswith("/"):
+        workdir = await docker.get_image_workdir(image)
+        src = os.path.join(workdir, src)
+    if new_deployment_info.registry is not None:
+        await prepare_static_site_on_all_nodes(
+            new_deployment_info=new_deployment_info,
+            log_output=log_output,
+            dockerfile_str=staticsites.dockerfile(src=src, from_image=image),
+            context=".",
+        )
+        return
     dst = static_site_deployment_path(
         project_name=new_deployment_info.project_name,
         deployment_number=new_deployment_info.number,
@@ -1095,10 +1166,6 @@ async def prepare_generator_site(
         project_name=new_deployment_info.project_name,
         deployment_number=new_deployment_info.number,
     )
-    src = new_deployment_info.disco_file.services["web"].public_path
-    if not src.startswith("/"):
-        workdir = await docker.get_image_workdir(image)
-        src = os.path.join(workdir, src)
     await log_output(f"Copying static files from Docker image {src}\n")
     await docker.copy_files_from_image(
         image=image,
