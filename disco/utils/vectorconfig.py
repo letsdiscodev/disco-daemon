@@ -138,9 +138,13 @@ def render_streaming_config(port: int) -> str:
     if not 1 <= port <= 65535:
         raise ValueError(f"port out of range: {port}")
     body = f"""\
+  keep:
+    type: filter
+    inputs: [dedupe]
+    condition: '{_EXCLUDE_CONDITION}'
   json:
     type: remap
-    inputs: [dedupe]
+    inputs: [keep]
     source: |
 {_STREAM_VRL}\
 sinks:
