@@ -224,6 +224,20 @@ def _alembic_upgrade(connection, version_hash: str) -> None:
     command.upgrade(config, version_hash)
 
 
+async def task_0_35_x(image: str) -> None:
+    print("Updating from 0.35.x to 0.36.0")
+    caddy_image = f"caddy:{config.CADDY_VERSION}"
+    await run_and_print(["docker", "pull", caddy_image])
+    print(f"Updating Caddy to {config.CADDY_VERSION}")
+    await run_and_print(
+        ["docker", "service", "update", "--image", caddy_image, "disco-caddy"]
+    )
+    async with Session.begin() as dbsession:
+        await keyvalues.set_value(
+            dbsession=dbsession, key="DISCO_VERSION", value="0.36.0"
+        )
+
+
 async def task_0_34_x(image: str) -> None:
     print("Updating from 0.34.x to 0.35.0")
     async with ReadSession.begin() as dbsession:
@@ -1253,7 +1267,11 @@ def get_update_function_for_version(version: str) -> Callable[[str], Awaitable[N
             return task_patch
         return task_0_34_x
     if version.startswith("0.35."):
-        assert disco.__version__.startswith("0.35.")
+        if disco.__version__.startswith("0.35."):
+            return task_patch
+        return task_0_35_x
+    if version.startswith("0.36."):
+        assert disco.__version__.startswith("0.36.")
         return task_patch
     raise NotImplementedError(f"Updating from version {version} is not supported")
 
