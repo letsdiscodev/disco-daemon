@@ -102,7 +102,9 @@ async def volume_get(
                 project_name,
                 process.returncode,
             )
-            raise Exception(f"Volume export failed: tar exited with {process.returncode}")
+            raise Exception(
+                f"Volume export failed: tar exited with {process.returncode}"
+            )
 
     return StreamingResponse(iterfile(), media_type="application/x-tar")
 
