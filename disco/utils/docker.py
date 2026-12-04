@@ -1371,9 +1371,6 @@ async def host_df() -> DiskFree:
         "/:/hostroot:ro",
         f"busybox:{BUSYBOX_VERSION}",
         "df",
-        # POSIX output: one line per filesystem. without it busybox wraps a long
-        # device name (ubuntu lvm: /dev/mapper/ubuntu--vg-ubuntu--lv) onto its
-        # own line and the numbers end up on line 3
         "-P",
         "/hostroot",
     ]
