@@ -102,6 +102,20 @@ async def remove_project_static_deployments_if_any(project_name: str) -> None:
         await rmtree(path)
 
 
+async def remove_old_static_site_deployments(
+    project_name: str, live_deployment_number: int
+) -> None:
+    """Remove the directories of the deployments before the live one."""
+    path = static_site_deployments_path(project_name)
+    if not await aiofiles.os.path.isdir(path):
+        return
+    for entry in await aiofiles.os.listdir(path):
+        if not entry.isdecimal() or int(entry) >= live_deployment_number:
+            continue
+        log.info("Removing static site deployment directory %s/%s", path, entry)
+        await rmtree(f"{path}/{entry}")
+
+
 def static_site_src_public_path(project_name: str, public_path: str) -> str:
     path = os.path.abspath(f"{project_path(project_name)}/{public_path}")
     if not path.startswith(f"{project_path(project_name)}/"):

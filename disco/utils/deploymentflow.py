@@ -37,6 +37,7 @@ from disco.utils.filesystem import (
     create_static_site_deployment_directory,
     project_folder_exists,
     read_disco_file,
+    remove_old_static_site_deployments,
     static_site_deployment_path,
 )
 from disco.utils.projects import (
@@ -302,6 +303,12 @@ async def process_deployment(deployment_id: str) -> None:
         if deployment.status == "COMPLETE":
             if prev_deployment_number is not None:
                 await pendingfiles.remove(project_name, prev_deployment_number)
+            try:
+                await remove_old_static_site_deployments(
+                    project_name, deployment.number
+                )
+            except Exception:
+                log.exception("Failed to remove old static site deployments")
         else:
             if prev_deployment_number is not None:
                 try:
