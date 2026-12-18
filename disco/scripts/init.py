@@ -60,7 +60,7 @@ async def _main() -> None:
     await docker_swarm_init(disco_advertise_addr)
     node_id = await get_this_swarm_node_id()
     await label_swarm_node(node_id, "disco-role=main")
-    await docker.create_network("disco-main")
+    await docker.create_network("disco-main", subnet="10.200.0.0/16")
     await docker.create_network("disco-logging")
     await docker_swarm_create_disco_encryption_key()
     if ha:
