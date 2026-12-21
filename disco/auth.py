@@ -39,8 +39,8 @@ async def get_api_key_wo_tx(
                 headers = jwt.get_unverified_header(bearer_jwt)
             except jwt.PyJWTError:
                 headers = None
-            if headers is not None:
-                public_key = headers["kid"]
+            public_key = headers.get("kid") if headers is not None else None
+            if public_key:
                 api_key_for_public_key = await get_api_key_by_public_key(
                     dbsession, public_key
                 )
