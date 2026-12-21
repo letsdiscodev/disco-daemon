@@ -7,9 +7,12 @@ import os
 import socket
 import sqlite3
 import sys
+from ipaddress import IPv4Network
+from typing import Literal
 
 from alembic import command
 from alembic.config import Config
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 import disco
 from disco import config
@@ -25,9 +28,21 @@ from disco.utils.subprocess import check_call, check_call_streaming
 
 log = logging.getLogger(__name__)
 
-INIT_OPTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "ha": ("false", ("false", "true")),
-}
+
+class InitOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ha: Literal["false", "true"] = "false"
+    disco_main_subnet: IPv4Network = Field(
+        IPv4Network("10.200.0.0/16"), alias="disco-main-subnet"
+    )
+
+    @field_validator("disco_main_subnet")
+    @classmethod
+    def subnet_large_enough(cls, value: IPv4Network) -> IPv4Network:
+        if value.prefixlen > 24:
+            raise ValueError("expected a /24 or larger subnet")
+        return value
 
 
 def main() -> None:
@@ -51,7 +66,7 @@ async def _main() -> None:
     assert disco_advertise_addr is not None
     assert host_home is not None
     assert image is not None
-    ha = options["ha"] == "true"
+    ha = options.ha == "true"
     await create_caddy_socket_dir(host_home)
     await create_projects_dir(host_home)
     await create_static_site_dir(host_home)
@@ -60,7 +75,7 @@ async def _main() -> None:
     await docker_swarm_init(disco_advertise_addr)
     node_id = await get_this_swarm_node_id()
     await label_swarm_node(node_id, "disco-role=main")
-    await docker.create_network("disco-main", subnet="10.200.0.0/16")
+    await docker.create_network("disco-main", subnet=str(options.disco_main_subnet))
     await docker.create_network("disco-logging")
     await docker_swarm_create_disco_encryption_key()
     if ha:
@@ -110,25 +125,22 @@ async def _main() -> None:
         await setup_cloudflare_tunnel(cloudflare_tunnel_token)
 
 
-def parse_init_options(raw: str | None) -> dict[str, str]:
-    options = {name: default for name, (default, _) in INIT_OPTIONS.items()}
-    if raw is None:
-        return options
-    given = json.loads(raw)
-    for name, value in given.items():
-        if name not in INIT_OPTIONS:
-            print(f"Unknown option: {name}", file=sys.stderr)
-            sys.exit(2)
-        _, allowed = INIT_OPTIONS[name]
-        if value not in allowed:
-            print(
-                f"Invalid value for option {name}: {value} "
-                f"(expected one of: {', '.join(allowed)})",
-                file=sys.stderr,
-            )
-            sys.exit(2)
-        options[name] = value
-    return options
+def parse_init_options(raw: str | None) -> InitOptions:
+    given = {} if raw is None else json.loads(raw)
+    try:
+        return InitOptions.model_validate(given)
+    except ValidationError as ex:
+        for error in ex.errors():
+            name = ".".join(str(part) for part in error["loc"])
+            if error["type"] == "extra_forbidden":
+                print(f"Unknown option: {name}", file=sys.stderr)
+            else:
+                print(
+                    f"Invalid value for option {name}: {error['input']} "
+                    f"({error['msg']})",
+                    file=sys.stderr,
+                )
+        sys.exit(2)
 
 
 async def create_database(ha: bool) -> None:
