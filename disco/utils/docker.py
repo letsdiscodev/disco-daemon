@@ -856,10 +856,15 @@ async def drain_node(node_id: str) -> None:
 
 
 async def create_network(
-    name: str, project_name: str | None = None, deployment_number: int | None = None
+    name: str,
+    project_name: str | None = None,
+    deployment_number: int | None = None,
+    subnet: str | None = None,
 ) -> None:
     log.info("Creating network %s", name)
     more_args = []
+    if subnet is not None:
+        more_args += ["--subnet", subnet]
     if project_name is not None:
         more_args += [
             "--label",
