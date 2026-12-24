@@ -245,12 +245,39 @@ async def update_disco_host(disco_host: str) -> None:
         raise Exception(f"Caddy returned {response.status_code}: {response.text}")
 
 
-async def write_caddy_init_config(disco_host: str, tunnel: bool) -> None:
+async def write_caddy_init_config(
+    disco_host: str, tunnel: bool, dns_provider: str | None = None
+) -> None:
     # We write the initial config directly to the config file so that Caddy listens
     # to the unix socket instead of a regular port.
     # We use a unix socket because that's the only way at the moment to let only Disco
     # update the config using the endpoints. Otherwise, projects could read/write #
     # the config.
+    if dns_provider == "cloudflare":
+        # DNS-01 via cloudflare: certs issue/renew with no public inbound. the token comes from the caddy
+        # container's env (set by start_caddy), so only the {env...} placeholder lands in the config file.
+        tls_issuers = [
+            {
+                "module": "acme",
+                "challenges": {
+                    "dns": {
+                        "provider": {
+                            "name": "cloudflare",
+                            "api_token": "{env.DISCO_CADDY_DNS_TOKEN}",
+                        }
+                    }
+                },
+            }
+        ]
+    else:
+        tls_issuers = [
+            {"module": "acme"},
+            {
+                "module": "acme",
+                "ca": "https://acme.zerossl.com/v2/DV90",
+                "email": "zerossl@disco.cloud",
+            },
+        ]
     init_config = {
         "admin": {
             "enforce_origin": False,
@@ -258,22 +285,7 @@ async def write_caddy_init_config(disco_host: str, tunnel: bool) -> None:
             "origins": ["disco-caddy"],
         },
         "apps": {
-            "tls": {
-                "automation": {
-                    "policies": [
-                        {
-                            "issuers": [
-                                {"module": "acme"},
-                                {
-                                    "module": "acme",
-                                    "ca": "https://acme.zerossl.com/v2/DV90",
-                                    "email": "zerossl@disco.cloud",
-                                },
-                            ]
-                        }
-                    ]
-                }
-            },
+            "tls": {"automation": {"policies": [{"issuers": tls_issuers}]}},
             "http": {
                 "servers": {
                     "disco": {
